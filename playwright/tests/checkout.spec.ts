@@ -1,101 +1,76 @@
-import { test, expect } from '@playwright/test'; 
+import { test, expect, Page } from '@playwright/test';
+import { ProductPage } from '../pages/ProductPage';
+import { CartPage } from '../pages/CartPage';
+import { CheckoutPage, ShippingDetails } from '../pages/CheckoutPage';
+import { saveOrderState } from '../utils/order-state';
 
-import * as fs from 'fs'; 
+const PRODUCT = 'Classic T-Shirt';
 
-import * as path from 'path'; 
+// Checkout is the slowest flow against the cold-start Render backend
+test.describe.configure({ timeout: 120 * 1000 });
 
-import { ProductPage } from '../pages/ProductPage'; 
+const guestDetails = (): ShippingDetails => ({
+  firstName: 'Minh',
+  lastName: 'Nguyen',
+  address: '123 Nguyen Hue Street',
+  postalCode: '70000',
+  city: 'Ho Chi Minh City',
+  email: `e2e.customer.${Date.now()}@testmail.com`,
+});
 
-import { CartPage } from '../pages/CartPage'; 
+/** Classic T-Shirt, M / White -> cart -> checkout address step. */
+async function reachCheckout(page: Page): Promise<CheckoutPage> {
+  const product = new ProductPage(page);
+  const cart = new CartPage(page);
+  await product.openProductFromStore(PRODUCT);
+  await product.selectSize('M');
+  await product.selectColor('White');
+  await product.addToCart();
+  await cart.openCart();
+  await cart.proceedToCheckout();
+  return new CheckoutPage(page);
+}
 
-import { CheckoutPage, ShippingDetails } from '../pages/CheckoutPage'; 
+test.describe('Storefront End-to-End Checkout Suite', () => {
+  test('TC07 Complete E2E guest checkout flow -> order confirmation visible', async ({ page, browserName }) => {
+    const product = new ProductPage(page);
+    const cart = new CartPage(page);
+    const checkout = new CheckoutPage(page);
+    const customer = guestDetails();
 
- 
+    await product.openProductFromStore(PRODUCT);
+    await product.selectSize('M');
+    await product.selectColor('White');
+    await product.addToCart();
 
-test.describe('Storefront End-to-End Checkout Suite', () => { const customerData: ShippingDetails = { 
+    await cart.openCart();
+    await cart.expectItemInCart(PRODUCT);
+    await cart.updateItemQuantity(2);
+    await cart.proceedToCheckout();
 
-    firstName: 'Minh', 
+    const orderId = await checkout.completeCheckout(customer);
+    await expect(checkout.orderConfirmationHeading).toBeVisible();
+    expect(orderId).toBeTruthy();
 
-    lastName: 'Nguyen', 
+    // Hand the order over to admin-order.spec.ts (TC11)
+    saveOrderState(browserName, { orderId, email: customer.email });
+  });
+});
 
-    address: '123 Nguyen Hue Street', 
+test.describe('Checkout validation', () => {
+  test('TC08 Missing required shipping fields blocks progression to delivery', async ({ page }) => {
+    const checkout = await reachCheckout(page);
+    // Email, address and city are left empty
+    await checkout.fillGuestShippingAddress({ firstName: 'Minh', lastName: 'Nguyen', postalCode: '70000' });
+    await checkout.submitEmptyShippingForm();
+    await checkout.expectValidationErrors([checkout.emailInput, checkout.addressInput, checkout.cityInput]);
+  });
 
-    postalCode: '70000', 
-
-    city: 'Ho Chi Minh City', 
-
-    email: `e2e.customer.${Date.now()}@testmail.com`, 
-
-  }; 
-
- 
-
-  test('Complete guest checkout journey and capture generated Order ID', async ({ page }) => { 
-
-    const productPage = new ProductPage(page); 
-
-    const cartPage = new CartPage(page); 
-
-    const checkoutPage = new CheckoutPage(page); 
-
- 
-
-    // 1. Browse Catalog & Select Product 
-
-    await productPage.openCatalog(); 
-
-    await productPage.selectFirstProduct(); 
-
- 
-
-    // 2. Select Variant & Add to Cart 
-
-    await productPage.addItemToCart(); 
-
- 
-
-    // 3. Open Cart & Proceed to Checkout 
-
-    await cartPage.openCart(); 
-
-    await cartPage.proceedToCheckout(); 
-
- 
-
-    // 4. Complete Shipping, Delivery & Payment Steps 
-
-    await checkoutPage.fillShippingAddress(customerData); 
-
-    await checkoutPage.selectShippingMethod(); 
-
-    await checkoutPage.selectPaymentAndReview(); 
-
- 
-
-    // 5. Place Order & Verify Confirmation Heading 
-
-    const capturedOrderId = await checkoutPage.placeOrderAndCaptureId(); 
-
-    await expect(page.getByRole('heading', { name: /thank you|order was placed/i })).toBeVisible(); 
-
-    expect(capturedOrderId).toBeTruthy(); 
-
- 
-
-    // Persist Order ID & Email for Task 6.1.4 Admin Reconciliation 
-
-    const stateDir = path.join(__dirname, '../.auth'); 
-
-    fs.mkdirSync(stateDir, { recursive: true }); 
-
-    fs.writeFileSync( 
-
-      path.join(stateDir, 'order-state.json'), 
-
-      JSON.stringify({ orderId: capturedOrderId, email: customerData.email }, null, 2) 
-
-    ); 
-
-  }); 
-
+  test('TC09 Malformed email format triggers a validation error at checkout', async ({ page }) => {
+    const checkout = await reachCheckout(page);
+    await checkout.fillGuestShippingAddress({ ...guestDetails(), email: 'student-invalid-email' });
+    await checkout.continueToDelivery();
+    await checkout.expectStillOnAddressStep();
+    await checkout.expectFieldInvalid(checkout.emailInput, 'typeMismatch');
+  });
 });

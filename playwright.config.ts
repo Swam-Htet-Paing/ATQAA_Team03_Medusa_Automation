@@ -1,95 +1,43 @@
 import { defineConfig, devices } from '@playwright/test';
+import { STOREFRONT_URL, ADMIN_URL } from './playwright/utils/env';
 
-
+const storefrontSpecs = /(product-pom|checkout)\.spec\.ts/;
+const adminSpecs = /admin-order\.spec\.ts/;
 
 export default defineConfig({
-
   testDir: './playwright/tests',
 
-  /* Maximum time for one test case: 60 seconds */
-
+  // Cloud timeouts (Vercel storefront + free-tier Render backend with cold starts)
   timeout: 60 * 1000,
-
-  expect: { /* Maximum timeout for one assertion: 20 seconds */
-
-    timeout: 20000,
-
-  },
-
-  /* Run all test files in parallel */
-
-  fullyParallel: false,
-
-  workers: 1,
-
-  /* Fail the build on CI if you accidentally left test.only in the source code. */
-
-  forbidOnly: !!process.env.CI,
-
-  /* Retry on CI and staging to absorb Render latency */
-
+  expect: { timeout: 20 * 1000 },
   retries: 1,
 
-  /* Opt out of parallel tests on CI if necessary */
+  // Serial execution: avoids Render rate-limiting on POST /store/carts
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
 
-  workers: process.env.CI ? 2 : undefined,
+  reporter: [['html', { outputFolder: 'playwright-report', open: 'never' }], ['list']],
 
-  /* Reporter configuration */
-
-  reporter: [
-
-    ['html', { outputFolder: 'playwright-report', open: 'never' }],
-
-    ['list']
-
-  ],
-
-  /* Shared settings for all projects */use: {
-
-    /* Base URL for storefront tests */
-
-    baseURL: 'https://atqaa-medusa-storefront.vercel.app/vn',
-
-    /* Global action timeout */
-
+  use: {
+    // Storefront baseURL (trailing slash on purpose: relative paths keep the /vn region prefix).
+    // The admin projects below override it with the Admin Portal baseURL.
+    baseURL: STOREFRONT_URL,
     actionTimeout: 30 * 1000,
-
     navigationTimeout: 45 * 1000,
-
-    /* Headless mode */
-
     headless: true,
-
-    /* Trace, Screenshot and Video diagnostic settings */
-
     trace: 'on-first-retry',
-
     screenshot: 'only-on-failure',
-
     video: 'retain-on-failure',
-
   },
 
-
-
-  /* Multi-browser execution profiles */
-
+  // One storefront project and one admin project per browser.
+  // The admin project depends on the storefront project, so TC07 (places the order)
+  // always runs before TC11 (verifies that order in Admin). Use --no-deps to skip that.
   projects: [
-
-    {
-
-      name: 'chromium', use: { ...devices['Desktop Chrome'] },
-
-    },
-
-    {
-
-      name: 'firefox',
-
-      use: { ...devices['Desktop Firefox'] },
-
-    },
-
+    { name: 'chromium', testMatch: storefrontSpecs, use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium-admin', testMatch: adminSpecs, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'], baseURL: ADMIN_URL } },
+    { name: 'firefox', testMatch: storefrontSpecs, use: { ...devices['Desktop Firefox'] } },
+    { name: 'firefox-admin', testMatch: adminSpecs, dependencies: ['firefox'], use: { ...devices['Desktop Firefox'], baseURL: ADMIN_URL } },
   ],
-
 });

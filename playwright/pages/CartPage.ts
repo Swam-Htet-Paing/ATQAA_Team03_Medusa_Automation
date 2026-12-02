@@ -1,53 +1,60 @@
-import { Page, Locator, expect } from '@playwright/test'; 
+import { Page, Locator, expect } from '@playwright/test';
+import { BasePage } from './BasePage';
+import { HeaderComponent } from './components/HeaderComponent';
 
-import { BasePage } from './BasePage'; 
+export class CartPage extends BasePage {
+  readonly header: HeaderComponent;
+  /** Mini-cart popover in the header (opens on hover and briefly after an item is added). */
+  readonly cartDrawer: Locator;
+  /** Header counter when exactly one item is in the cart: "Cart (1)". */
+  readonly cartCounterOne: Locator;
+  /** "Go to cart" button inside the mini-cart popover. */
+  readonly goToCartButton: Locator;
+  /** Line items on the /vn/cart page. */
+  readonly itemRows: Locator;
+  readonly firstItemQuantitySelect: Locator;
+  readonly checkoutButton: Locator;
 
- 
+  constructor(page: Page) {
+    super(page);
+    this.header = new HeaderComponent(page);
+    this.cartDrawer = page.getByTestId('nav-cart-dropdown');
+    this.cartCounterOne = page.getByText(/Cart\s*\(1\)/i).first();
+    this.goToCartButton = page.getByTestId('go-to-cart-button');
+    this.itemRows = page.getByTestId('product-row');
+    this.firstItemQuantitySelect = this.itemRows.first().getByTestId('product-select-button');
+    this.checkoutButton = page.getByTestId('checkout-button');
+  }
 
-export class CartPage extends BasePage { 
+  /** Opens /vn/cart through the header link. */
+  async openCart(): Promise<void> {
+    await this.header.openCart();
+  }
 
-  readonly cartTriggerButton: Locator; 
+  /** Alternative route: hover the header cart, then use the mini-cart's "Go to cart" button. */
+  async openCartFromDropdown(): Promise<void> {
+    await this.header.cartLink.hover();
+    await expect(this.cartDrawer).toBeVisible();
+    await this.goToCartButton.click();
+    await expect(this.page).toHaveURL(/\/cart/);
+  }
 
-  readonly cartDrawer: Locator; 
+  async expectCartCounterOne(): Promise<void> {
+    await expect(this.cartCounterOne).toBeVisible();
+  }
 
-  readonly cartItemsTable: Locator; 
- readonly subtotalText: Locator; 
+  async expectItemInCart(productName: string): Promise<void> {
+    await expect(this.itemRows.filter({ hasText: productName })).toBeVisible();
+  }
 
-  readonly checkoutButton: Locator; 
+  /** Changes the quantity of the first line item and waits for the header counter to follow. */
+  async updateItemQuantity(quantity: number): Promise<void> {
+    await this.firstItemQuantitySelect.selectOption(String(quantity));
+    await this.header.expectCartCount(quantity);
+  }
 
- 
-
-  constructor(page: Page) { 
-
-    super(page); 
-
-    this.cartTriggerButton = page.getByRole('button', { name: /cart/i }).or(page.getByTestId('nav-cart-link')); 
-
-    this.cartDrawer = page.locator('div[data-testid="cart-drawer"]').or(page.getByRole('dialog')); 
-
-    this.cartItemsTable = page.locator('table').or(page.getByTestId('cart-items-table')); 
-
-    this.subtotalText = page.getByText(/subtotal|total/i).first(); 
-
-    this.checkoutButton = page.getByRole('button', { name: /go to checkout|checkout/i }); 
-
-  } 
-
- 
-
-  async openCart(): Promise<void> { 
-
-    await this.cartTriggerButton.click(); 
-
-  } 
-
- 
-
-  async proceedToCheckout(): Promise<void> { 
-
-    await this.checkoutButton.waitFor({ state: 'visible' });
-    await this.checkoutButton.click(); 
-
-  } 
-
+  async proceedToCheckout(): Promise<void> {
+    await this.checkoutButton.click();
+    await expect(this.page).toHaveURL(/\/checkout/);
+  }
 }

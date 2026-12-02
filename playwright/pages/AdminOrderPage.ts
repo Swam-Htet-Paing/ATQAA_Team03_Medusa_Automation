@@ -1,81 +1,50 @@
-import { Page, Locator, expect } from '@playwright/test'; 
+import { Page, Locator, expect } from '@playwright/test';
+import { BasePage } from './BasePage';
 
-import { BasePage } from './BasePage'; 
+export interface ExpectedOrder {
+  email: string;
+  lineItem: string;
+  paymentStatus: string;
+}
 
- 
+export class AdminOrderPage extends BasePage {
+  readonly ordersNavLink: Locator;
+  readonly searchOrdersInput: Locator;
+  /** Orders list table. */
+  readonly orderRows: Locator;
+  readonly firstOrderRow: Locator;
+  /** Status indicators on the order detail page. */
+  readonly paymentStatusBadge: Locator;
+  readonly fulfillmentStatusBadge: Locator;
 
-export class AdminOrderPage extends BasePage { 
+  constructor(page: Page) {
+    super(page);
+    this.ordersNavLink = page.getByRole('link', { name: 'Orders', exact: true });
+    this.searchOrdersInput = page.getByPlaceholder(/search/i).first();
+    this.orderRows = page.locator('table tbody tr');
+    this.firstOrderRow = this.orderRows.first();
+    this.paymentStatusBadge = page.getByText(/captured|awaiting|authorized|paid|refunded/i);
+    this.fulfillmentStatusBadge = page.getByText(/not fulfilled|partially fulfilled|fulfilled|shipped|delivered/i);
+  }
 
-  readonly ordersNavLink: Locator; 
+  async navigateToOrders(): Promise<void> {
+    await this.clickElement(this.ordersNavLink);
+    await expect(this.page).toHaveURL(/\/orders/);
+  }
 
-  readonly searchOrdersInput: Locator; 
+  /** Searches by the order number captured at checkout and opens the match. */
+  async searchAndOpenOrder(orderId: string): Promise<void> {
+    await this.fillInput(this.searchOrdersInput, orderId);
+    await this.page.keyboard.press('Enter');
+    const row = this.orderRows.filter({ hasText: new RegExp(`#?${orderId}\\b`) }).or(this.firstOrderRow).first();
+    await this.clickElement(row);
+    await expect(this.page).toHaveURL(/\/orders\/order_/);
+  }
 
-  readonly firstOrderRow: Locator; 
-
-  readonly paymentStatusBadge: Locator; 
-
-  readonly customerEmailText: Locator; 
-
- 
-
-  constructor(page: Page) { 
-
-    super(page); 
-
-    this.ordersNavLink = page.getByRole('link', { name: /^orders$/i }); 
-
-    this.searchOrdersInput = page.getByPlaceholder(/search/i).first(); 
-
-    this.firstOrderRow = page.locator('table tbody tr').first(); 
-
-    this.paymentStatusBadge = page.getByText(/captured|paid|awaiting/i).first(); 
-
-    this.customerEmailText = page.locator('main'); 
-
-  } 
-
- 
-
-  async navigateToOrders(): Promise<void> { 
-
-    if (await this.ordersNavLink.isVisible()) { 
-
-      await this.clickElement(this.ordersNavLink); 
-
-    } 
-
-    await this.waitForPageLoaded(); 
-
-  } 
-
- 
-
-  async searchAndOpenOrder(orderId: string): Promise<void> { 
-
-    await this.searchOrdersInput.waitFor({ state: 'visible' }); 
-
-    await this.searchOrdersInput.fill(orderId); 
-
-    await this.page.keyboard.press('Enter'); 
-
- 
-
-    const targetRow = this.page.getByRole('row', { name: new RegExp(orderId, 'i') }).or(this.firstOrderRow); 
-
-    await targetRow.waitFor({ state: 'visible', timeout: 20 * 1000 }); 
-
-    await targetRow.click(); 
-
-  } 
-
- 
-
-  async verifyOrderReconciliation(expectedEmail: string, expectedPaymentStatus: string = 'Captured'): Promise<void> { 
-
-    await expect(this.page.getByText(expectedEmail)).toBeVisible({ timeout: 15 * 1000 }); 
-
-    await expect(this.page.getByText(new RegExp(expectedPaymentStatus, 'i')).first()).toBeVisible({ timeout: 15 * 1000 }); 
-
-  } 
-
+  /** Customer email, line item and payment status on the order detail page. */
+  async expectOrderDetails(expected: ExpectedOrder): Promise<void> {
+    await expect(this.page.getByText(expected.email).first()).toBeVisible();
+    await expect(this.page.getByText(expected.lineItem).first()).toBeVisible();
+    await expect(this.paymentStatusBadge.filter({ hasText: new RegExp(expected.paymentStatus, 'i') }).first()).toBeVisible();
+  }
 }
