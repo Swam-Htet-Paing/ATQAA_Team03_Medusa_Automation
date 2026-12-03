@@ -5,6 +5,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@types/k6": "^2.4.1",
     "@types/node": "^26.6.11"
   },
   "scripts": {}
