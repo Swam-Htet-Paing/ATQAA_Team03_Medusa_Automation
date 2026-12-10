@@ -1,8 +1,8 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { Page, Locator } from '@playwright/test';
 import { BasePage } from './BasePage';
-import { ADMIN_EMAIL, ADMIN_PASSWORD } from '../utils/env';
 
 export class AdminLoginPage extends BasePage {
+  readonly adminUrl: string;
   readonly emailInput: Locator;
   readonly passwordInput: Locator;
   readonly signInButton: Locator;
@@ -11,43 +11,40 @@ export class AdminLoginPage extends BasePage {
 
   constructor(page: Page) {
     super(page);
-    this.emailInput = page.getByPlaceholder(/email/i).or(page.locator('input[name="email"]'));
-    this.passwordInput = page.getByPlaceholder(/password/i).or(page.locator('input[name="password"]'));
-    this.signInButton = page.getByRole('button', { name: /sign in|continue|log in/i });
+    const baseUrl = (process.env.MEDUSA_BACKEND_URL || 'https://atqaa-medusa-store.onrender.com').replace(/\/$/, '');
+    this.adminUrl = `${baseUrl}/app/`;
+
+    // Declare interface elements (add .first() to prevent strict mode violations)
+    this.emailInput = page.getByPlaceholder(/email/i).or(page.locator('input[name="email"]')).first();
+    this.passwordInput = page.getByPlaceholder(/password/i).or(page.locator('input[name="password"]')).first();
+    this.signInButton = page.getByRole('button', { name: /sign in|continue|log in/i }).first();
     this.dashboardHeading = page.getByRole('heading', { name: /orders|dashboard/i }).first();
-    this.errorAlert = page.getByText(/invalid|incorrect|unauthorized/i).first();
+    this.errorAlert = page.getByRole('alert').or(page.getByText(/invalid|incorrect|failed/i)).first();
   }
 
-  async gotoAdmin(): Promise<void> {
-    await this.navigateTo(''); // admin projects use the Admin Portal baseURL
-    await expect(this.emailInput).toBeVisible({ timeout: 45 * 1000 }); // Render cold start
+  /**
+   * Navigate to Admin Login Page
+   */
+  async goto(): Promise<void> {
+    await this.page.goto(this.adminUrl, { waitUntil: 'domcontentloaded' });
   }
 
-  private async submitCredentials(email: string, password: string): Promise<void> {
-    await this.fillInput(this.emailInput, email);
-    await this.fillInput(this.passwordInput, password);
-    await this.clickElement(this.signInButton);
-  }
+  /**
+   * Perform the login action (using environment variables as defaults if no parameters are passed)
+   */
+  async login(
+    email: string = process.env.MEDUSA_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '',
+    password: string = process.env.MEDUSA_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD || ''
+  ): Promise<void> {
+    if (!email || !password) {
+      throw new Error(
+        'Admin login information is missing. Please configure MEDUSA_ADMIN_EMAIL and MEDUSA_ADMIN_PASSWORD in your .env or Secrets file.'
+      );
+    }
 
-  async loginAsAdmin(email: string = ADMIN_EMAIL, password: string = ADMIN_PASSWORD): Promise<void> {
-    await this.submitCredentials(email, password);
-    await expect(this.dashboardHeading).toBeVisible({ timeout: 30 * 1000 });
-  }
-
-  async loginWithInvalidCredentials(email: string, password: string): Promise<void> {
-    await this.submitCredentials(email, password);
-  }
-
-  /** Authentication error is shown and the user is still on /app/login. */
-  async expectLoginErrorMessage(): Promise<void> {
-    await expect(this.errorAlert).toBeVisible();
-    await expect(this.page).toHaveURL(/\/login/);
-  }
-
-  /** Unauthenticated access to the orders list must bounce back to the login screen. */
-  async expectOrdersBlocked(): Promise<void> {
-    await this.navigateTo('orders');
-    await expect(this.page).toHaveURL(/\/login/);
-    await expect(this.emailInput).toBeVisible();
+    await this.emailInput.waitFor({ state: 'visible', timeout: 30 * 1000 });
+    await this.emailInput.fill(email);
+    await this.passwordInput.fill(password);
+    await this.signInButton.click();
   }
 }

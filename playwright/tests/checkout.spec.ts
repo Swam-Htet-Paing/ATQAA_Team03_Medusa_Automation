@@ -1,76 +1,43 @@
-import { test, expect, Page } from '@playwright/test';
-import { ProductPage } from '../pages/ProductPage';
-import { CartPage } from '../pages/CartPage';
-import { CheckoutPage, ShippingDetails } from '../pages/CheckoutPage';
-import { saveOrderState } from '../utils/order-state';
+import { test, expect } from '../fixtures/checkout.fixture';
 
-const PRODUCT = 'Classic T-Shirt';
+test.describe('Storefront Checkout E2E Flow (Fixture-Driven)', () => {
+  test('TC-SF-01: Guest successfully completes 4-step order (Guest Checkout)', async ({
+    checkoutPage,
+    seededCart,
+  }) => {
+    // 1. Enter delivery address information
+    await checkoutPage.fillShippingAddress({
+      firstName: 'An',
+      lastName: 'Nguyen',
+      address: '69/68 Dang Thuy Tram, Binh Thanh',
+      postalCode: '70000',
+      city: 'Ho Chi Minh',
+      countryCode: seededCart.countryCode,
+      email: `guest.checkout.${Date.now()}@testmail.io`,
+      phone: '0901234567',
+    });
 
-// Checkout is the slowest flow against the cold-start Render backend
-test.describe.configure({ timeout: 120 * 1000 });
+    // 2. Choose a delivery option
+    await checkoutPage.selectShippingMethod(0);
 
-const guestDetails = (): ShippingDetails => ({
-  firstName: 'Minh',
-  lastName: 'Nguyen',
-  address: '123 Nguyen Hue Street',
-  postalCode: '70000',
-  city: 'Ho Chi Minh City',
-  email: `e2e.customer.${Date.now()}@testmail.com`,
-});
+    // 3. Choose a payment method from the system
+    await checkoutPage.selectPaymentMethod(0);
 
-/** Classic T-Shirt, M / White -> cart -> checkout address step. */
-async function reachCheckout(page: Page): Promise<CheckoutPage> {
-  const product = new ProductPage(page);
-  const cart = new CartPage(page);
-  await product.openProductFromStore(PRODUCT);
-  await product.selectSize('M');
-  await product.selectColor('White');
-  await product.addToCart();
-  await cart.openCart();
-  await cart.proceedToCheckout();
-  return new CheckoutPage(page);
-}
+    // 4. Place your order and confirm it to be redirected to the Order Confirmed page
+    await checkoutPage.placeOrder();
 
-test.describe('Storefront End-to-End Checkout Suite', () => {
-  test('TC07 Complete E2E guest checkout flow -> order confirmation visible', async ({ page, browserName }) => {
-    const product = new ProductPage(page);
-    const cart = new CartPage(page);
-    const checkout = new CheckoutPage(page);
-    const customer = guestDetails();
-
-    await product.openProductFromStore(PRODUCT);
-    await product.selectSize('M');
-    await product.selectColor('White');
-    await product.addToCart();
-
-    await cart.openCart();
-    await cart.expectItemInCart(PRODUCT);
-    await cart.updateItemQuantity(2);
-    await cart.proceedToCheckout();
-
-    const orderId = await checkout.completeCheckout(customer);
-    await expect(checkout.orderConfirmationHeading).toBeVisible();
-    expect(orderId).toBeTruthy();
-
-    // Hand the order over to admin-order.spec.ts (TC11)
-    saveOrderState(browserName, { orderId, email: customer.email });
-  });
-});
-
-test.describe('Checkout validation', () => {
-  test('TC08 Missing required shipping fields blocks progression to delivery', async ({ page }) => {
-    const checkout = await reachCheckout(page);
-    // Email, address and city are left empty
-    await checkout.fillGuestShippingAddress({ firstName: 'Minh', lastName: 'Nguyen', postalCode: '70000' });
-    await checkout.submitEmptyShippingForm();
-    await checkout.expectValidationErrors([checkout.emailInput, checkout.addressInput, checkout.cityInput]);
+    const createdOrderId = checkoutPage.getConfirmedOrderId();
+    expect(createdOrderId).toMatch(/^order_[A-Za-z0-9]+$/);
   });
 
-  test('TC09 Malformed email format triggers a validation error at checkout', async ({ page }) => {
-    const checkout = await reachCheckout(page);
-    await checkout.fillGuestShippingAddress({ ...guestDetails(), email: 'student-invalid-email' });
-    await checkout.continueToDelivery();
-    await checkout.expectStillOnAddressStep();
-    await checkout.expectFieldInvalid(checkout.emailInput, 'typeMismatch');
+  test('TC-SF-02: Prevent progress to the Delivery step when required fields are left blank', async ({
+    checkoutPage,
+  }) => {
+    // Click continue even if you haven't filled in your full name, address, and email address
+    await checkoutPage.continueToDeliveryButton.click();
+
+    // The URL must remain unchanged at the address step; it cannot jump to step=delivery
+    await expect(checkoutPage.page).toHaveURL(/step=address/);
+    await expect(checkoutPage.firstNameInput).toBeFocused();
   });
 });

@@ -1,134 +1,183 @@
 import { Page, Locator, expect } from '@playwright/test';
-import { BasePage } from './BasePage';
 
-export interface ShippingDetails {
+export interface ShippingAddressData {
   firstName: string;
   lastName: string;
   address: string;
   postalCode: string;
   city: string;
+  countryCode?: string;
   email: string;
+  phone?: string;
 }
 
-export class CheckoutPage extends BasePage {
+export class CheckoutPage {
+  readonly page: Page;
+
+  // --- Step 1: Shipping Address ---
   readonly firstNameInput: Locator;
   readonly lastNameInput: Locator;
   readonly addressInput: Locator;
   readonly postalCodeInput: Locator;
   readonly cityInput: Locator;
+  readonly countrySelect: Locator;
   readonly emailInput: Locator;
-  /** Every required field of the shipping step, for "submit everything empty" checks. */
-  readonly requiredFields: Locator[];
+  readonly phoneInput: Locator;
   readonly continueToDeliveryButton: Locator;
-  readonly deliveryOptions: Locator;
+
+  // --- Step 2: Delivery (Shipping Option) ---
+  readonly deliveryOptionRadios: Locator;
   readonly continueToPaymentButton: Locator;
-  readonly paymentOptions: Locator;
+
+  // --- Step 3: Payment ---
+  readonly paymentOptionRadios: Locator;
   readonly continueToReviewButton: Locator;
+
+  // --- Step 4: Review & Place Order ---
   readonly placeOrderButton: Locator;
+
+  // --- Order confirmation page (/order/:id/confirmed) ---
   readonly orderConfirmationHeading: Locator;
-  readonly orderIdText: Locator;
+  readonly orderDisplayIdText: Locator;
 
   constructor(page: Page) {
-    super(page);
-    this.firstNameInput = page.getByTestId('shipping-first-name-input');
-    this.lastNameInput = page.getByTestId('shipping-last-name-input');
-    this.addressInput = page.getByTestId('shipping-address-input');
-    this.postalCodeInput = page.getByTestId('shipping-postal-code-input');
-    this.cityInput = page.getByTestId('shipping-city-input');
-    this.emailInput = page.getByTestId('shipping-email-input');
-    this.requiredFields = [
-      this.emailInput,
-      this.firstNameInput,
-      this.lastNameInput,
-      this.addressInput,
-      this.cityInput,
-      this.postalCodeInput,
-    ];
-    this.continueToDeliveryButton = page.getByTestId('submit-address-button');
+    this.page = page;
 
-    this.deliveryOptions = page.getByTestId('delivery-option-radio');
-    this.continueToPaymentButton = page.getByTestId('submit-delivery-option-button');
+    // Step 1: Address
+    this.firstNameInput = page
+      .getByTestId('shipping-first-name-input')
+      .or(page.locator('input[name="shipping_address.first_name"]'));
+    this.lastNameInput = page
+      .getByTestId('shipping-last-name-input')
+      .or(page.locator('input[name="shipping_address.last_name"]'));
+    this.addressInput = page
+      .getByTestId('shipping-address-input')
+      .or(page.locator('input[name="shipping_address.address_1"]'));
+    this.postalCodeInput = page
+      .getByTestId('shipping-postal-code-input')
+      .or(page.locator('input[name="shipping_address.postal_code"]'));
+    this.cityInput = page
+      .getByTestId('shipping-city-input')
+      .or(page.locator('input[name="shipping_address.city"]'));
+    this.countrySelect = page
+      .getByTestId('shipping-country-select')
+      .or(page.locator('select[name="shipping_address.country_code"]'));
+    this.emailInput = page
+      .getByTestId('shipping-email-input')
+      .or(page.locator('input[name="email"]'));
+    this.phoneInput = page
+      .getByTestId('shipping-phone-input')
+      .or(page.locator('input[name="shipping_address.phone"]'));
+    this.continueToDeliveryButton = page
+      .getByTestId('submit-address-button')
+      .or(page.getByRole('button', { name: /continue to delivery/i }));
 
-    // Payment methods (e.g. "Manual Payment") are the radios of the only open radiogroup
-    this.paymentOptions = page.getByRole('radiogroup').getByRole('radio');
-    this.continueToReviewButton = page.getByTestId('submit-payment-button');
+    // Step 2: Delivery
+    this.deliveryOptionRadios = page
+      .getByTestId('delivery-option-radio')
+      .or(page.locator('[role="radiogroup"] [role="radio"]'));
+    this.continueToPaymentButton = page
+      .getByTestId('submit-delivery-option-button')
+      .or(page.getByRole('button', { name: /continue to payment/i }));
 
-    this.placeOrderButton = page.getByTestId('submit-order-button');
-    this.orderConfirmationHeading = page.getByRole('heading', { name: /thank you|order was placed/i });
-    this.orderIdText = page.getByTestId('order-id');
-  }
+    // Step 3: Payment
+    this.paymentOptionRadios = page
+      .getByTestId('payment-container')
+      .or(page.locator('[role="radiogroup"] [role="radio"]'));
+    this.continueToReviewButton = page
+      .getByTestId('submit-payment-button')
+      .or(page.getByRole('button', { name: /continue to review/i }));
 
-  /** Fills whichever fields are provided; omitted fields stay empty (used by negative tests). */
-  async fillGuestShippingAddress(details: Partial<ShippingDetails>): Promise<void> {
-    if (details.firstName !== undefined) await this.fillInput(this.firstNameInput, details.firstName);
-    if (details.lastName !== undefined) await this.fillInput(this.lastNameInput, details.lastName);
-    if (details.address !== undefined) await this.fillInput(this.addressInput, details.address);
-    if (details.postalCode !== undefined) await this.fillInput(this.postalCodeInput, details.postalCode);
-    if (details.city !== undefined) await this.fillInput(this.cityInput, details.city);
-    if (details.email !== undefined) await this.fillInput(this.emailInput, details.email);
-  }
+    // Step 4: Review
+    this.placeOrderButton = page
+      .getByTestId('submit-order-button')
+      .or(page.getByRole('button', { name: /place order/i }));
 
-  async continueToDelivery(): Promise<void> {
-    await this.clickElement(this.continueToDeliveryButton);
-  }
+    // Confirmation page
+    this.orderConfirmationHeading = page
+      .getByTestId('order-complete-container')
+      .or(page.getByText(/your order was placed successfully/i)).first();
 
-  async submitEmptyShippingForm(): Promise<void> {
-    await this.continueToDelivery();
-  }
-
-  async selectShippingMethod(): Promise<void> {
-    await this.deliveryOptions.first().click();
-    await this.continueToPaymentButton.click(); // enabled only once an option is selected
+    this.orderDisplayIdText = page
+      .getByTestId('order-id')
+      .or(page.locator('span').filter({ hasText: /^\d+$/ }).first());
   }
 
   /**
-   * Picks the first payment method and continues.
-   * The click can be lost when the checkout re-renders right after the delivery step, so the
-   * selection is retried until "Continue to review" becomes enabled (it stays disabled until
-   * a method is really selected).
+   * Open the Checkout page directly using the country code (default 'vn')
    */
-  async selectPaymentMethod(): Promise<void> {
-    await expect(async () => {
-      await this.paymentOptions.first().click();
-      await expect(this.continueToReviewButton).toBeEnabled({ timeout: 3 * 1000 });
-    }).toPass({ timeout: 30 * 1000 });
-    await this.continueToReviewButton.click();
+  async goto(countryCode = 'vn') {
+    const baseUrl = process.env.MEDUSA_STOREFRONT_URL || 'https://atqaa-medusa-storefront.vercel.app';
+    await this.page.goto(`${baseUrl}/${countryCode}/checkout?step=address`);
+    await expect(this.firstNameInput).toBeVisible({ timeout: 20000 });
   }
 
-  /** Places the order, waits for the confirmation page and returns the order number. */
-  async placeOrder(): Promise<string> {
-    await this.placeOrderButton.click();
-    await expect(this.orderConfirmationHeading).toBeVisible({ timeout: 45 * 1000 });
-    return (await this.orderIdText.innerText()).trim();
-  }
+  /**
+   * Step 1: Fill in all the shipping information and proceed to the Delivery step
+   */
+  async fillShippingAddress(data: ShippingAddressData) {
+    await this.firstNameInput.fill(data.firstName);
+    await this.lastNameInput.fill(data.lastName);
+    await this.addressInput.fill(data.address);
+    await this.postalCodeInput.fill(data.postalCode);
+    await this.cityInput.fill(data.city);
 
-  /** Address -> delivery -> payment -> review -> place order. Returns the order number. */
-  async completeCheckout(details: ShippingDetails): Promise<string> {
-    await this.fillGuestShippingAddress(details);
-    await this.continueToDelivery();
-    await this.selectShippingMethod();
-    await this.selectPaymentMethod();
-    return this.placeOrder();
-  }
-
-  // ---- negative-flow assertions ----
-
-  async expectStillOnAddressStep(): Promise<void> {
-    await expect(this.page).toHaveURL(/step=address/);
-    await expect(this.deliveryOptions).toHaveCount(0);
-  }
-
-  /** The browser's HTML5 validation (required / type=email) is what blocks the form. */
-  async expectFieldInvalid(field: Locator, reason: 'valueMissing' | 'typeMismatch'): Promise<void> {
-    await expect
-      .poll(() => field.evaluate((el, r) => (el as HTMLInputElement).validity[r], reason))
-      .toBe(true);
-  }
-
-  async expectValidationErrors(emptyRequiredFields: Locator[]): Promise<void> {
-    await this.expectStillOnAddressStep();
-    for (const field of emptyRequiredFields) {
-      await this.expectFieldInvalid(field, 'valueMissing');
+    if (data.countryCode && (await this.countrySelect.isVisible().catch(() => false))) {
+      await this.countrySelect.selectOption(data.countryCode);
     }
+
+    await this.emailInput.fill(data.email);
+
+    if (data.phone && (await this.phoneInput.isVisible().catch(() => false))) {
+      await this.phoneInput.fill(data.phone);
+    }
+
+    await this.continueToDeliveryButton.click();
+    await expect(this.page).toHaveURL(/step=delivery/, { timeout: 15000 });
+  }
+
+  /**
+   * Step 2: Select the first available shipping method and proceed to the Payment step
+   */
+  async selectShippingMethod(index = 0) {
+    const option = this.deliveryOptionRadios.nth(index);
+    await expect(option).toBeVisible({ timeout: 15000 });
+    await option.click();
+
+    await expect(this.continueToPaymentButton).toBeEnabled({ timeout: 10000 });
+    await this.continueToPaymentButton.click();
+    await expect(this.page).toHaveURL(/step=payment/, { timeout: 15000 });
+  }
+
+  /**
+   * Step 3: Choose your payment method (Manual Payment) and proceed to the Review step
+   */
+  async selectPaymentMethod(index = 0) {
+    const paymentOption = this.paymentOptionRadios.nth(index);
+    await expect(paymentOption).toBeVisible({ timeout: 15000 });
+    await paymentOption.click();
+
+    await expect(this.continueToReviewButton).toBeEnabled({ timeout: 10000 });
+    await this.continueToReviewButton.click();
+    await expect(this.page).toHaveURL(/step=review/, { timeout: 15000 });
+  }
+
+  /**
+   * Step 4: Confirm your order and wait for the Order Confirmed page
+   */
+  async placeOrder() {
+    await expect(this.placeOrderButton).toBeEnabled({ timeout: 15000 });
+    await this.placeOrderButton.click();
+
+    await expect(this.page).toHaveURL(/\/order\/order_.*\/confirmed/, { timeout: 25000 });
+    await expect(this.orderConfirmationHeading).toBeVisible({ timeout: 15000 });
+  }
+
+  /**
+   * Extract the `orderId` from the confirmation page URL for cross-referencing with the Admin team if needed
+   */
+  getConfirmedOrderId(): string {
+    const match = this.page.url().match(/\/order\/(order_[A-Za-z0-9]+)\/confirmed/);
+    return match ? match[1] : '';
   }
 }

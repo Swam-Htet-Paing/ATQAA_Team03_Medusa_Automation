@@ -1,26 +1,33 @@
 import { Page, Locator } from '@playwright/test';
+import { HeaderComponent } from '../components/HeaderComponent';
+import { SideMenuComponent } from '../components/SideMenuComponent';
 
 export abstract class BasePage {
-  constructor(readonly page: Page) {}
+  readonly page: Page;
+  readonly header: HeaderComponent;
+  readonly sideMenu: SideMenuComponent;
 
-  /**
-   * Navigates relative to baseURL. Leading slashes are stripped so the
-   * "/vn" region prefix of the baseURL is preserved. Absolute URLs pass through.
-   */
+  constructor(page: Page) {
+    this.page = page;
+    this.header = new HeaderComponent(page);
+    this.sideMenu = new SideMenuComponent(page);
+  }
+
   async navigateTo(path: string = ''): Promise<void> {
-    await this.page.goto(path.replace(/^\/+/, ''), { waitUntil: 'domcontentloaded' });
+    await this.page.goto(path, { waitUntil: 'domcontentloaded' });
   }
 
   async waitForPageLoaded(): Promise<void> {
     await this.page.waitForLoadState('domcontentloaded');
   }
 
-  /** click() already waits for the element to be visible, stable and enabled. */
   async clickElement(locator: Locator): Promise<void> {
+    await locator.waitFor({ state: 'visible' });
     await locator.click();
   }
 
   async fillInput(locator: Locator, text: string): Promise<void> {
+    await locator.waitFor({ state: 'visible' });
     await locator.fill(text);
   }
 }
