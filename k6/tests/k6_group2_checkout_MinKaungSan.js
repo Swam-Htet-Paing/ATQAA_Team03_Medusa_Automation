@@ -2,7 +2,8 @@
 import { checkoutFlow } from '../utils/group2_checkout_MinKaungSan.js';
 import { htmlReport } from '../utils/k6-reporter.js';
 
-// Load profile: 30s ramp to 15 VUs, 90s steady state at 15 VUs, 30s ramp down.
+// Load profile: 30s ramp to 15 VUs, 90s steady state at 15 VUs, 
+// 30s ramp down.
 export const options = {
   stages: [
     { duration: '30s', target: 15 },
