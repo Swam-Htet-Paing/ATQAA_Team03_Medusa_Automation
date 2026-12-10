@@ -32,8 +32,8 @@ jobs:
       - name: Execute Data-Driven Postman Collection
         run: |
           mkdir -p reports
-          newman run postman/collections/TeamXX_Lab02_Postman_Collection.json \
-            -e postman/environments/TeamXX_Lab02_Postman_Environment.json \
+          newman run postman/collections/Team03_Lab02_Postman_Collection.json \
+            -e postman/environments/Team03_Lab02_Postman_Environment.json \
             -d postman/data/test_data_checkout.csv \
             --timeout-request 10000 \
             -r cli,htmlextra \
