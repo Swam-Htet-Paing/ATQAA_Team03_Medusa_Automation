@@ -36,3 +36,28 @@ jobs:
             -d postman/data/test_data_checkout.csv \
             -r cli,htmlextra \
             --reporter-htmlextra-export reports/newman-report.html
+
+  playwright-ui-tests:
+    name: 2. Web UI POM E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: newman-api-tests
+    steps:
+      - name: Checkout Repository Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js v20 with npm Cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install Project Dependencies & Chromium Binaries
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Storefront E2E Checkout & Admin Order Reconciliation
+        run: |
+          npx playwright test playwright/tests/checkout.spec.ts playwright/tests/admin-order.spec.ts \
+            --project=chromium \
+            --workers=1
