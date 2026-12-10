@@ -3,6 +3,7 @@ import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import papaparse from './papaparse.js';
 
+// load customer info
 const customers = new SharedArray('group2_customers', () => {
   try {
     const csvContent = open('../../data/medusa_synthetic_customers_1k.csv');
