@@ -19,7 +19,8 @@ const customers = new SharedArray('group3_customers', () => {
   }
 });
 
-// Strip `/store` if present because auth routes in Medusa are mounted at the root server path.
+// Strip `/store` if present because auth routes 
+// in Medusa are mounted at the root server path.
 function getServerUrl() {
   const configured = (__ENV.MEDUSA_BACKEND_URL || 'https://atqaa-medusa-store.onrender.com').replace(/\/+$/, '');
   return configured.endsWith('/store') ? configured.slice(0, -6) : configured;
