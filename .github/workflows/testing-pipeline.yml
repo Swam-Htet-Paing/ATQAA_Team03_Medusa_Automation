@@ -1,1 +1,57 @@
+jobs: 
 
+  newman-api-tests: 
+
+    name: 1. API Automation & DDT (Newman) 
+
+    runs-on: ubuntu-latest 
+
+    steps: 
+
+      - name: Checkout Repository Code 
+
+        uses: actions/checkout@v4 
+
+ 
+
+      - name: Set up Node.js v20 
+
+        uses: actions/setup-node@v4 
+
+        with: 
+
+          node-version: 20 
+
+ 
+
+      - name: Install Newman CLI & HTMLExtra Reporter 
+
+        run: npm install -g newman newman-reporter-htmlextra 
+
+ 
+
+      - name: Warm-up Render Staging Server (Mitigate Cold-Start) 
+
+        run: | 
+
+          curl -s -o /dev/null "${{ secrets.BASE_URL }}/products" || true 
+
+          sleep 15 
+
+ 
+
+      - name: Execute Data-Driven Postman Collection 
+
+        run: | 
+
+          mkdir -p reports 
+
+          newman run postman/collections/TeamXX_Lab02_Postman_Collection.json \ 
+
+            -e postman/environments/TeamXX_Lab02_Postman_Environment.json \ 
+
+            -d postman/data/test_data_checkout.csv \ 
+
+            -r cli,htmlextra \ 
+
+            --reporter-htmlextra-export reports/newman-report.html 
