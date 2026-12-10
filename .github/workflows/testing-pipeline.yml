@@ -11,6 +11,7 @@ jobs:
   newman-api-tests:
     name: 1. API Automation & DDT (Newman)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout Repository Code
         uses: actions/checkout@v4
@@ -25,15 +26,16 @@ jobs:
 
       - name: Warm-up Render Staging Server (Mitigate Cold-Start)
         run: |
-          curl -s -o /dev/null "${{ secrets.BASE_URL }}/products" || true
+          curl -s -o /dev/null --max-time 30 "${{ secrets.BASE_URL }}/products" || true
           sleep 15
 
       - name: Execute Data-Driven Postman Collection
         run: |
           mkdir -p reports
-          newman run postman/collections/TeamXX_Lab02_Postman_Collection.json \
-            -e postman/environments/TeamXX_Lab02_Postman_Environment.json \
+          newman run postman/collections/Team03_Lab02_Postman_Collection.json \
+            -e postman/environments/Team03_Lab02_Postman_Environment.json \
             -d postman/data/test_data_checkout.csv \
+            --timeout-request 10000 \
             -r cli,htmlextra \
             --reporter-htmlextra-export reports/newman-report.html
 
@@ -41,6 +43,7 @@ jobs:
     name: 2. Web UI POM E2E (Playwright)
     runs-on: ubuntu-latest
     needs: newman-api-tests
+    timeout-minutes: 10
     steps:
       - name: Checkout Repository Code
         uses: actions/checkout@v4
@@ -66,6 +69,7 @@ jobs:
     name: 3. Performance Benchmark & SLA Gate (k6)
     runs-on: ubuntu-latest
     needs: playwright-ui-tests
+    timeout-minutes: 5
     steps:
       - name: Checkout Repository Code
         uses: actions/checkout@v4
