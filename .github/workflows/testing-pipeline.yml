@@ -35,9 +35,18 @@ jobs:
           newman run postman/collections/Team03_Lab02_Postman_Collection.json \
             -e postman/environments/Team03_Lab02_Postman_Environment.json \
             -d postman/data/test_data_checkout.csv \
+            -n 3 \
             --timeout-request 10000 \
             -r cli,htmlextra \
             --reporter-htmlextra-export reports/newman-report.html
+
+      - name: Upload Newman HTML Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-api-report
+          path: reports/newman-report.html
+          retention-days: 14
 
   playwright-ui-tests:
     name: 2. Web UI POM E2E (Playwright)
@@ -65,6 +74,16 @@ jobs:
             --project=chromium \
             --workers=1
 
+      - name: Upload Playwright Report & Diagnostic Traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
   k6-performance-gate:
     name: 3. Performance Benchmark & SLA Gate (k6)
     runs-on: ubuntu-latest
@@ -81,3 +100,11 @@ jobs:
           flags: --stage 30s:10,1m:20,15s:0
         env:
           BASE_URL: ${{ secrets.BASE_URL }}
+
+      - name: Upload k6 Performance Telemetry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-performance-telemetry
+          path: reports/
+          retention-days: 14
