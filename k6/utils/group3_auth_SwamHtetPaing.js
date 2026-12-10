@@ -43,6 +43,7 @@ export function authFlow(vuId, iterId) {
     JSON.stringify({ email: uniqueEmail, password }),
     {
       headers: getHeaders(),
+      // supposed to be /store/auth/customer/emailpass/register but it didn't work
       tags: { name: 'POST /auth/user/emailpass/register', op_type: 'auth_cpu' },
     }
   );
